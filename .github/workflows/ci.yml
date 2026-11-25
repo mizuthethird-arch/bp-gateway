@@ -1,0 +1,12 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+jobs:
+  service-ci:
+    uses: mizuthethird-arch/bp-platform/.github/workflows/service-ci.yml@dev
+    secrets: inherit

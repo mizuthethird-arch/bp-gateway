@@ -1,0 +1,11 @@
+# Default route table baked into the image. bp-platform mounts gateway/routes.yaml over it.
+upstreams:
+  legacy: { url: http://legacy:3000, prefix: /api/v1 }
+routes:
+  - { prefix: /staff/auth, upstream: legacy, auth: pub }
+  - { prefix: /staff/auth/me, upstream: legacy, auth: staff }
+  - { prefix: /staff/me, upstream: legacy, auth: staff }
+  - { prefix: /venue, upstream: legacy, auth: staff }
+  - { prefix: /orders, upstream: legacy, auth: staff }
+  - { prefix: /reports, upstream: legacy, auth: staff }
+  - { prefix: /console/stream, upstream: legacy, auth: staff }
