@@ -10,6 +10,10 @@ const tableSchema = z.object({
       prefix: z.string().startsWith('/'),
       upstream: z.string(),
       auth: z.enum(['pub', 'staff', 'customer', 'hook', 'sys']),
+      /** Match the path itself only, not what is below it. */
+      exact: z.boolean().optional(),
+      /** Methods the route is for. Without it, every method. */
+      methods: z.array(z.string()).optional(),
     }),
   ),
 });
@@ -33,7 +37,7 @@ function checkUpstream(table: RouteTable, name: string): void {
   if (table.upstreams[name] === undefined) throw new Error(`unknown upstream ${name}`);
 }
 
-/** Reads gateway/routes.yaml: upstreams by name (base URL and path prefix) and routes (prefix under /api/v1, upstream, auth kind). */
+/** Reads gateway/routes.yaml: upstreams by name (base URL and path prefix) and routes (prefix under /api/v1, upstream, auth kind, optionally exact and methods). */
 export function parseRouteTable(text: string): RouteTable {
   const table = tableSchema.parse(parse(text));
   for (const route of table.routes) checkUpstream(table, route.upstream);
@@ -48,24 +52,29 @@ export function applyOverrides(table: RouteTable, overrides: string): RouteTable
     const [prefix, upstream] = entry.split('=').map((part) => part.trim());
     if (!prefix || !upstream) throw new Error(`bad override ${entry}`);
     checkUpstream(table, upstream);
-    const route = routes.find((candidate) => candidate.prefix === prefix);
-    if (route === undefined) throw new Error(`unknown route ${prefix}`);
-    route.upstream = upstream;
+    const matching = routes.filter((candidate) => candidate.prefix === prefix);
+    if (matching.length === 0) throw new Error(`unknown route ${prefix}`);
+    for (const route of matching) route.upstream = upstream;
   }
   return { upstreams: table.upstreams, routes };
 }
 
-function covers(prefix: string, path: string): boolean {
-  return path === prefix || path.startsWith(`${prefix}/`);
+function covers(route: Route, path: string, method: string): boolean {
+  if (route.methods && !route.methods.includes(method)) return false;
+  return path === route.prefix || (!route.exact && path.startsWith(`${route.prefix}/`));
 }
 
-/** Finds the route with the longest prefix that covers the URL, or undefined outside /api/v1 or when none does. */
-export function matchRoute(table: RouteTable, url: string): Match | undefined {
+/** Longer prefixes first, then routes limited to some methods. */
+function bySpecificity(a: Route, b: Route): number {
+  return b.prefix.length - a.prefix.length || Number(Boolean(b.methods)) - Number(Boolean(a.methods));
+}
+
+/** Finds the most specific route that covers the method and URL, or undefined outside /api/v1 or when none does. */
+export function matchRoute(table: RouteTable, url: string, method = 'GET'): Match | undefined {
   if (!url.startsWith(`${API_PREFIX}/`)) return undefined;
   const rest = url.slice(API_PREFIX.length);
   const [path = ''] = rest.split('?');
-  const candidates = table.routes.filter((route) => covers(route.prefix, path));
-  const route = candidates.sort((a, b) => b.prefix.length - a.prefix.length)[0];
+  const route = table.routes.filter((candidate) => covers(candidate, path, method)).sort(bySpecificity)[0];
   if (route === undefined) return undefined;
   const upstream = table.upstreams[route.upstream] as Upstream;
   return { route, upstream, path: upstream.prefix + rest };
