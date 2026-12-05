@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Socket } from 'node:net';
-import { createLogger, createValkeyStore } from '@barpraza/service-kit';
+import { createLogger, createSessionDenylist, createValkeyStore } from '@barpraza/service-kit';
 import { Redis } from 'ioredis';
 import { buildGateway } from './app.js';
 import { loadGatewayConfig } from './config.js';
@@ -22,6 +22,7 @@ const gateway = buildGateway({
   cookiePrefix: config.COOKIE_NAME_PREFIX,
   csrfOrigins: config.CSRF_ALLOWED_ORIGINS,
   store: createValkeyStore(valkey, 'gw:'),
+  denylist: createSessionDenylist(valkey),
   ratePerMinute: config.RATE_LIMIT_PER_MINUTE,
   timeoutMs: config.UPSTREAM_TIMEOUT_MS,
   ping: async () => (await valkey.ping()) === 'PONG',

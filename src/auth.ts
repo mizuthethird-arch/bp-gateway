@@ -1,4 +1,4 @@
-import { AppError, signInternalHeader, type StaffIdentity } from '@barpraza/service-kit';
+import { AppError, signInternalHeader, type SessionDenylist, type StaffIdentity } from '@barpraza/service-kit';
 import { createLocalJWKSet, createRemoteJWKSet, jwtVerify, type JWK, type JWTPayload } from 'jose';
 import type { AuthKind } from './routes.js';
 
@@ -83,6 +83,8 @@ export interface IdentityOptions {
   verify: Verify;
   gatewayKey: string;
   cookiePrefix: string;
+  /** Sessions identity ended. Their tokens are refused here before they reach a service. */
+  denylist: Pick<SessionDenylist, 'has'>;
 }
 
 /**
@@ -99,6 +101,9 @@ export async function identityHeader(
   const name = `${options.cookiePrefix}${auth === 'staff' ? 'bp_s_at' : 'bp_c_at'}`;
   const token = readCookie(cookie, name);
   const claims = token ? await options.verify(token, auth) : null;
+  if (typeof claims?.sid === 'string' && (await options.denylist.has(claims.sid))) {
+    throw new AppError('session_expired', 'Session expired');
+  }
   let identity: StaffIdentity | null = null;
   if (claims) identity = auth === 'staff' ? staffFrom(claims) : customerFrom(claims);
   if (!identity) throw new AppError('session_expired', 'Session expired');

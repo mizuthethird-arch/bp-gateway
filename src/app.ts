@@ -9,6 +9,7 @@ import {
   notFoundHandler,
   rateLimit,
   type RateLimitStore,
+  type SessionDenylist,
 } from '@barpraza/service-kit';
 import express, { type Express, type RequestHandler } from 'express';
 import type { Logger } from 'pino';
@@ -30,6 +31,7 @@ export interface GatewayOptions {
   cookiePrefix: string;
   csrfOrigins: string[];
   store: RateLimitStore;
+  denylist: Pick<SessionDenylist, 'has'>;
   /** Requests per minute and IP in each route group. */
   ratePerMinute: number;
   timeoutMs: number;
@@ -58,6 +60,7 @@ export function buildGateway(options: GatewayOptions): Gateway {
     verify: createVerifier(keyOptions),
     gatewayKey: options.gatewayKey,
     cookiePrefix: options.cookiePrefix,
+    denylist: options.denylist,
   };
   const proxy = createProxy(options.table, options.timeoutMs);
   const limiters = new Map<AuthKind, RequestHandler>(
