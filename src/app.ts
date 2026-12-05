@@ -93,7 +93,7 @@ export function buildGateway(options: GatewayOptions): Gateway {
   });
 
   app.use((req, res, next) => {
-    const match = matchRoute(options.table, req.url);
+    const match = matchRoute(options.table, req.url, req.method);
     if (match === undefined || match.route.auth === 'sys') {
       notFoundHandler(req, res);
       return;

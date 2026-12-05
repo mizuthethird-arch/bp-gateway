@@ -18,7 +18,7 @@ function unavailable(req: IncomingMessage, res: ServerResponse | Socket): void {
  * A down upstream answers 503 unavailable; one slower than timeoutMs is cut and answers the same.
  */
 export function createProxy(table: RouteTable, timeoutMs: number) {
-  const matchOf = (req: IncomingMessage) => matchRoute(table, String(req.url)) as Match;
+  const matchOf = (req: IncomingMessage) => matchRoute(table, String(req.url), req.method) as Match;
   return createProxyMiddleware<IncomingMessage, ServerResponse>({
     router: (req) => matchOf(req).upstream.url,
     pathRewrite: (_path, req) => matchOf(req).path,

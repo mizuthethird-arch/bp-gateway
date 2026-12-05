@@ -21,7 +21,7 @@
     "@barpraza/contracts": "0.5.0",
     "@barpraza/service-kit": "0.10.0",
     "express": "5.3.0",
-    "http-proxy-middleware": "3.0.10",
+    "http-proxy-middleware": "3.0.11",
     "ioredis": "6.0.0",
     "jose": "6.2.18",
     "pino": "10.4.0",

@@ -39,3 +39,5 @@ Coverage must stay at 98%. The tests start stub upstreams on random ports; no da
 ## CI
 
 `.github/workflows/ci.yml` calls the shared `service-ci.yml` of bp-platform. It needs the repo secret `BP_READ_TOKEN`.
+
+A route may add `exact: true` (the path itself only) and `methods: [GET]`. The most specific route wins, so one path can be public to read and staff to change.

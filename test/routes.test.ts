@@ -84,3 +84,39 @@ describe('applyOverrides', () => {
     expect(() => applyOverrides(table, '/venue')).toThrow('bad override /venue');
   });
 });
+
+describe('exact and method routes', () => {
+  const rules = parseRouteTable(`
+upstreams:
+  venue: { url: http://venue:3000, prefix: /api/v1 }
+routes:
+  - { prefix: /venue, upstream: venue, auth: staff }
+  - { prefix: /venue, upstream: venue, auth: pub, exact: true, methods: [GET] }
+  - { prefix: /venue/faqs, upstream: venue, auth: staff }
+  - { prefix: /venue/faqs, upstream: venue, auth: pub, exact: true, methods: [GET] }
+`);
+  const authOf = (url: string, method: string) => matchRoute(rules, url, method)?.route.auth;
+
+  it.each([
+    ['GET', '/api/v1/venue', 'pub'],
+    ['GET', '/api/v1/venue?x=1', 'pub'],
+    ['GET', '/api/v1/venue/faqs?locale=gl', 'pub'],
+    ['PATCH', '/api/v1/venue', 'staff'],
+    ['PUT', '/api/v1/venue/faqs', 'staff'],
+    ['HEAD', '/api/v1/venue', 'staff'],
+    ['GET', '/api/v1/venue/', 'staff'],
+    ['GET', '/api/v1/venue/status', 'staff'],
+    ['GET', '/api/v1/venue/faqs/1', 'staff'],
+  ])('%s %s is %s', (method, url, auth) => {
+    expect(authOf(url, method)).toBe(auth);
+  });
+
+  it('flips every route of an overridden prefix', () => {
+    const flipped = applyOverrides(
+      { ...rules, upstreams: { ...rules.upstreams, other: { url: 'http://other:3000', prefix: '/api/v1' } } },
+      '/venue=other',
+    );
+    const venueRoutes = flipped.routes.filter((route) => route.prefix === '/venue');
+    expect(venueRoutes.map((route) => route.upstream)).toEqual(['other', 'other']);
+  });
+});
