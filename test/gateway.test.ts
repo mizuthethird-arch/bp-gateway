@@ -57,6 +57,7 @@ beforeAll(async () => {
     cookiePrefix: '',
     csrfOrigins: [ORIGIN],
     store: createMemoryStore(),
+    denylist: { has: (sessionId) => Promise.resolve(sessionId === 'revoked') },
     ratePerMinute: 30,
     timeoutMs: 300,
     ping: () => Promise.resolve(true),
@@ -149,6 +150,16 @@ describe('identity', () => {
       expect(res.status).toBe(401);
       expect(((await res.json()) as { error: { code: string } }).error.code).toBe('session_expired');
     }
+  });
+
+  it('answers 401 session_expired at once for a revoked session and forwards nothing', async () => {
+    const revoked = `bp_s_at=${await keys.sign({ ...staffClaims, sid: 'revoked' }, 'staff')}`;
+    const before = venue.seen.length;
+    const res = await fetch(`${base}/api/v1/venue/status`, { headers: { cookie: revoked } });
+    expect(res.status).toBe(401);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('session_expired');
+    expect(venue.seen).toHaveLength(before);
+    expect(await upgrade(`${base}/api/v1/console/stream`, { cookie: revoked })).toBe(401);
   });
 
   it('answers 401 for a staff token without a venue or a role, and a customer token without a subject', async () => {
@@ -285,6 +296,7 @@ describe('readiness', () => {
       cookiePrefix: '__Host-',
       csrfOrigins: [ORIGIN],
       store: createMemoryStore(),
+      denylist: { has: () => Promise.resolve(false) },
       ratePerMinute: 5,
       timeoutMs: 300,
       ping: () => Promise.reject(new Error('down')),
