@@ -14,6 +14,8 @@ const tableSchema = z.object({
       exact: z.boolean().optional(),
       /** Methods the route is for. Without it, every method. */
       methods: z.array(z.string()).optional(),
+      /** A long-lived response (server-sent events): no upstream timeout. */
+      stream: z.boolean().optional(),
     }),
   ),
 });
