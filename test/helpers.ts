@@ -26,7 +26,7 @@ export function close(server: Server): Promise<void> {
   return new Promise((resolve) => server.close(() => resolve()));
 }
 
-/** Upstream that records each request and answers 200 with its name. /slow never answers; upgrades get 101. */
+/** Upstream that records each request and answers 200 with its name. /slow never answers, /events streams two messages 500 ms apart; upgrades get 101. */
 export async function startStub(name: string): Promise<Stub> {
   const seen: Seen[] = [];
   const server = createServer((req, res) => {
@@ -35,6 +35,12 @@ export async function startStub(name: string): Promise<Stub> {
     req.on('end', () => {
       seen.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body });
       if (req.url?.endsWith('/slow')) return;
+      if (req.url?.endsWith('/events')) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: first\n\n');
+        setTimeout(() => res.end('data: second\n\n'), 500);
+        return;
+      }
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ upstream: name }));
     });

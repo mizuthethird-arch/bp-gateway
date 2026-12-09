@@ -117,7 +117,11 @@ export function buildGateway(options: GatewayOptions): Gateway {
     await prepareHeaders(req, route.auth, String((req as unknown as { id: string }).id));
     next();
   });
-  app.use(proxy);
+  app.use((req, res, next) => {
+    const { route } = res.locals.match as Match;
+    const forward = route.stream === true ? proxy.stream : proxy.normal;
+    void forward(req, res, next);
+  });
   app.use(errorHandler);
 
   async function upgrade(req: IncomingMessage, socket: Socket, head: Buffer): Promise<void> {
@@ -132,7 +136,7 @@ export function buildGateway(options: GatewayOptions): Gateway {
       refuse(socket, 401);
       return;
     }
-    proxy.upgrade(req, socket, head);
+    proxy.normal.upgrade(req, socket, head);
   }
 
   return { app, upgrade };

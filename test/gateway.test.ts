@@ -31,6 +31,7 @@ routes:
   - { prefix: /down, upstream: down, auth: pub }
   - { prefix: /slow, upstream: legacy, auth: pub }
   - { prefix: /console/stream, upstream: legacy, auth: staff }
+  - { prefix: /orders, upstream: legacy, auth: pub, stream: true }
 `);
 }
 
@@ -252,6 +253,12 @@ describe('limits and failures', () => {
     const body = (await res.json()) as { error: { code: string; requestId: string } };
     expect(body.error.code).toBe('unavailable');
     expect(body.error.requestId).toBe(res.headers.get('x-request-id'));
+  });
+
+  it('keeps a stream route open past the timeout and passes each message', async () => {
+    const res = await fetch(`${base}/api/v1/orders/o1/events`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('data: first\n\ndata: second\n\n');
   });
 
   it('cuts a slow upstream at the timeout', async () => {
