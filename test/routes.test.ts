@@ -120,3 +120,29 @@ routes:
     expect(venueRoutes.map((route) => route.upstream)).toEqual(['other', 'other']);
   });
 });
+
+describe('routes with a * segment', () => {
+  const wild = parseRouteTable(`
+upstreams:
+  ordering: { url: http://ordering:3000, prefix: /api/v1 }
+  payments: { url: http://payments:3000, prefix: /api/v1 }
+routes:
+  - { prefix: /orders, upstream: ordering, auth: staff }
+  - { prefix: /orders/*/payments, upstream: payments, auth: staff }
+`);
+
+  it('lets * stand for one path segment', () => {
+    expect(matchRoute(wild, '/api/v1/orders/abc/payments', 'POST')?.route.upstream).toBe('payments');
+    expect(matchRoute(wild, '/api/v1/orders/abc/payments/x?y=1')?.path).toBe('/api/v1/orders/abc/payments/x?y=1');
+  });
+
+  it('keeps the shorter route for other paths below it', () => {
+    expect(matchRoute(wild, '/api/v1/orders/abc/events')?.route.upstream).toBe('ordering');
+    expect(matchRoute(wild, '/api/v1/orders/abc')?.route.upstream).toBe('ordering');
+  });
+
+  it('never lets * match an empty or a nested segment', () => {
+    expect(matchRoute(wild, '/api/v1/orders//payments')?.route.upstream).toBe('ordering');
+    expect(matchRoute(wild, '/api/v1/orders/a/b/payments')?.route.upstream).toBe('ordering');
+  });
+});
