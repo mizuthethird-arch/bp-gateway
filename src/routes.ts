@@ -39,7 +39,7 @@ function checkUpstream(table: RouteTable, name: string): void {
   if (table.upstreams[name] === undefined) throw new Error(`unknown upstream ${name}`);
 }
 
-/** Reads gateway/routes.yaml: upstreams by name (base URL and path prefix) and routes (prefix under /api/v1, upstream, auth kind, optionally exact and methods). */
+/** Reads gateway/routes.yaml: upstreams by name (base URL and path prefix) and routes (prefix under /api/v1, where a * segment matches any one segment, upstream, auth kind, optionally exact and methods). */
 export function parseRouteTable(text: string): RouteTable {
   const table = tableSchema.parse(parse(text));
   for (const route of table.routes) checkUpstream(table, route.upstream);
@@ -61,9 +61,17 @@ export function applyOverrides(table: RouteTable, overrides: string): RouteTable
   return { upstreams: table.upstreams, routes };
 }
 
+/** True when the path starts with the prefix segment by segment; a * segment of the prefix stands for any one segment. */
+function startsWith(path: string, prefix: string, exact: boolean): boolean {
+  const want = prefix.split('/');
+  const have = path.split('/');
+  if (have.length < want.length || (exact && have.length !== want.length)) return false;
+  return want.every((part, index) => part === have[index] || (part === '*' && have[index] !== ''));
+}
+
 function covers(route: Route, path: string, method: string): boolean {
   if (route.methods && !route.methods.includes(method)) return false;
-  return path === route.prefix || (!route.exact && path.startsWith(`${route.prefix}/`));
+  return startsWith(path, route.prefix, route.exact === true);
 }
 
 /** Longer prefixes first, then routes limited to some methods. */

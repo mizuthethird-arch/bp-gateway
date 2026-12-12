@@ -70,6 +70,24 @@ describe('runtime image', () => {
     const runtime = readFileSync('Dockerfile', 'utf8').split('AS runtime')[1] ?? '';
     expect(runtime).toContain('rm -rf /usr/local/lib/node_modules/npm');
   });
+
+  it('upgrades the Debian packages that carry fixed HIGH CVEs', () => {
+    const runtime = readFileSync('Dockerfile', 'utf8').split('AS runtime')[1] ?? '';
+    const upgraded = runtime.split('--only-upgrade')[1]?.split('&&')[0]?.trim().split(/\s+/) ?? [];
+    for (const name of [
+      'bsdutils',
+      'libblkid1',
+      'libc-bin',
+      'libc6',
+      'libmount1',
+      'libsmartcols1',
+      'libuuid1',
+      'mount',
+      'util-linux',
+      'util-linux-extra',
+    ])
+      expect(upgraded).toContain(name);
+  });
 });
 
 describe('pnpm 12 everywhere', () => {
