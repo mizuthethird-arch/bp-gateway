@@ -49,7 +49,10 @@ function refuse(socket: Socket, status: number): void {
   socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-/** Builds the gateway: health routes, then for /api/v1/* route lookup, rate limit, body limit, CSRF, identity header and the proxy. */
+/**
+ * Builds the gateway: health routes, then for /api/v1/* route lookup, rate limit, body limit, CSRF, identity header and the proxy.
+ * A body must carry a Content-Length, so the limit cannot be skipped with a chunked body. An upgrade from an Origin that is not allowed answers 403.
+ */
 export function buildGateway(options: GatewayOptions): Gateway {
   const keyOptions = {
     issuer: options.issuer,
@@ -110,6 +113,8 @@ export function buildGateway(options: GatewayOptions): Gateway {
   });
   app.use(async (req, res, next) => {
     const { route } = res.locals.match as Match;
+    if (req.headers['transfer-encoding'] !== undefined && req.headers['content-length'] === undefined)
+      throw new AppError('bad_request', 'Request body needs a Content-Length');
     if (Number(req.headers['content-length'] ?? 0) > BODY_LIMIT_BYTES)
       throw new AppError('payload_too_large', 'Request body too large');
     if (!passesCsrf(route.auth, req.method, req.headers, options.csrfOrigins, options.cookiePrefix))
@@ -128,6 +133,11 @@ export function buildGateway(options: GatewayOptions): Gateway {
     const match = matchRoute(options.table, String(req.url));
     if (match === undefined || match.route.auth === 'sys') {
       refuse(socket, 404);
+      return;
+    }
+    const origin = req.headers.origin;
+    if (origin !== undefined && !options.csrfOrigins.includes(origin)) {
+      refuse(socket, 403);
       return;
     }
     try {
