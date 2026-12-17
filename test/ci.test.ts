@@ -82,7 +82,9 @@ describe('runtime image', () => {
       'libmount1',
       'libsmartcols1',
       'libuuid1',
+      'login',
       'mount',
+      'passwd',
       'util-linux',
       'util-linux-extra',
     ])
