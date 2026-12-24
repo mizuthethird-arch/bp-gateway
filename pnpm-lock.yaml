@@ -1,9 +1,6 @@
 ---
 lockfileVersion: '9.0'
 
-overrides:
-  mysql2: 3.25.0
-
 importers:
 
   .:
@@ -175,6 +172,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  mysql2: 3.25.0
   glob@>=9.0.0 <=14.0.1: '>=14.0.2'
   minimatch@>=7.0.0 <11.0.1: '>=11.0.1'
   cross-spawn@>=7.0.0 <7.1.1: '>=7.1.1'
