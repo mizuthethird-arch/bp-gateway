@@ -9,29 +9,29 @@ import { close, listen, makeKeys, startStub, upgrade, type Keys, type Stub } fro
 const KEY = 'gateway-test-key';
 const ORIGIN = 'https://bp.localhost';
 
-let legacy: Stub;
+let ordering: Stub;
 let venue: Stub;
 let keys: Keys;
 let server: Server;
 let base: string;
 
-function table(venueUrl: string, legacyUrl: string) {
+function table(venueUrl: string, orderingUrl: string) {
   return parseRouteTable(`
 upstreams:
-  legacy: { url: ${legacyUrl}, prefix: /api/v1 }
+  ordering: { url: ${orderingUrl}, prefix: /api/v1 }
   venue: { url: ${venueUrl}, prefix: /v1 }
   down: { url: http://127.0.0.1:1, prefix: /v1 }
 routes:
-  - { prefix: /staff/auth, upstream: legacy, auth: pub }
-  - { prefix: /staff/auth/me, upstream: legacy, auth: staff }
+  - { prefix: /staff/auth, upstream: ordering, auth: pub }
+  - { prefix: /staff/auth/me, upstream: ordering, auth: staff }
   - { prefix: /venue, upstream: venue, auth: staff }
   - { prefix: /me, upstream: venue, auth: customer }
   - { prefix: /hooks, upstream: venue, auth: hook }
   - { prefix: /internal, upstream: venue, auth: sys }
   - { prefix: /down, upstream: down, auth: pub }
-  - { prefix: /slow, upstream: legacy, auth: pub }
-  - { prefix: /console/stream, upstream: legacy, auth: staff }
-  - { prefix: /orders, upstream: legacy, auth: pub, stream: true }
+  - { prefix: /slow, upstream: ordering, auth: pub }
+  - { prefix: /console/stream, upstream: ordering, auth: staff }
+  - { prefix: /orders, upstream: ordering, auth: pub, stream: true }
 `);
 }
 
@@ -46,11 +46,11 @@ function csrfHeaders(cookie: string): Record<string, string> {
 }
 
 beforeAll(async () => {
-  legacy = await startStub('legacy');
+  ordering = await startStub('ordering');
   venue = await startStub('venue');
   keys = await makeKeys();
   const gateway = buildGateway({
-    table: table(venue.url, legacy.url),
+    table: table(venue.url, ordering.url),
     logger: pino({ level: 'silent' }),
     gatewayKey: KEY,
     issuer: 'bar-praza-api',
@@ -70,7 +70,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await close(server);
-  await legacy.close();
+  await ordering.close();
   await venue.close();
 });
 
@@ -89,7 +89,7 @@ describe('routing', () => {
 
   it('lets the longest prefix win', async () => {
     await fetch(`${base}/api/v1/staff/auth/me`, { headers: { cookie: await staffCookie() } });
-    expect(last(legacy).url).toBe('/api/v1/staff/auth/me');
+    expect(last(ordering).url).toBe('/api/v1/staff/auth/me');
   });
 
   it('answers 404 not_found for a path in no route', async () => {
@@ -113,7 +113,7 @@ describe('routing', () => {
       headers: { 'content-type': 'application/json' },
       body: '{"a":1}',
     });
-    expect(last(legacy).body).toBe('{"a":1}');
+    expect(last(ordering).body).toBe('{"a":1}');
   });
 });
 
@@ -188,19 +188,19 @@ describe('identity', () => {
 
   it('strips an incoming X-BP-Identity on a public route', async () => {
     await fetch(`${base}/api/v1/staff/auth/csrf`, { headers: { 'x-bp-identity': 'forged.sig' } });
-    expect(last(legacy).headers['x-bp-identity']).toBeUndefined();
+    expect(last(ordering).headers['x-bp-identity']).toBeUndefined();
   });
 
   it('forwards only the bp_ cookies', async () => {
     await fetch(`${base}/api/v1/staff/auth/csrf`, {
       headers: { cookie: 'ga=1; bp_csrf=t; __Host-bp_s_rt=r; __Secure-bp_dev=d' },
     });
-    expect(last(legacy).headers.cookie).toBe('bp_csrf=t; __Host-bp_s_rt=r; __Secure-bp_dev=d');
+    expect(last(ordering).headers.cookie).toBe('bp_csrf=t; __Host-bp_s_rt=r; __Secure-bp_dev=d');
   });
 
   it('sends no cookie header when none is a bp_ cookie', async () => {
     await fetch(`${base}/api/v1/staff/auth/csrf`, { headers: { cookie: 'ga=1' } });
-    expect(last(legacy).headers.cookie).toBeUndefined();
+    expect(last(ordering).headers.cookie).toBeUndefined();
   });
 });
 
@@ -277,8 +277,8 @@ describe('limits and failures', () => {
 describe('websocket', () => {
   it('passes an upgrade on /api/v1/console/stream to the upstream with a staff cookie', async () => {
     expect(await upgrade(`${base}/api/v1/console/stream`, { cookie: await staffCookie() })).toBe(101);
-    expect(last(legacy).url).toBe('/api/v1/console/stream');
-    expect(last(legacy).headers['x-bp-identity']).toBeTypeOf('string');
+    expect(last(ordering).url).toBe('/api/v1/console/stream');
+    expect(last(ordering).headers['x-bp-identity']).toBeTypeOf('string');
   });
 
   it('refuses an upgrade without a valid cookie or on an unknown path', async () => {
@@ -295,7 +295,7 @@ describe('websocket', () => {
 describe('readiness', () => {
   it('answers 503 when Valkey does not answer', async () => {
     const gateway = buildGateway({
-      table: table(venue.url, legacy.url),
+      table: table(venue.url, ordering.url),
       logger: pino({ level: 'silent' }),
       gatewayKey: KEY,
       issuer: 'bar-praza-api',

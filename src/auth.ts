@@ -6,7 +6,7 @@ export interface KeyOptions {
   issuer: string;
   /** Identity's JWKS. Used when set. */
   jwksUrl?: string;
-  /** The jwt_public_keys secret (public JWK set of the monolith keys), used while identity has no JWKS. Private members are dropped. */
+  /** The jwt_public_keys secret (public JWK set of the signing keys), used while identity has no JWKS. Private members are dropped. */
   publicKeys?: string;
 }
 
