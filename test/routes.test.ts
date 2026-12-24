@@ -4,12 +4,12 @@ import { applyOverrides, matchRoute, parseRouteTable } from '../src/routes.js';
 
 const YAML = `
 upstreams:
-  legacy: { url: http://legacy:3000, prefix: /api/v1 }
+  identity: { url: http://identity:3000, prefix: /api/v1 }
   venue: { url: http://venue:3000, prefix: /v1 }
 routes:
   - { prefix: /venue, upstream: venue, auth: staff }
-  - { prefix: /venue/public, upstream: legacy, auth: pub }
-  - { prefix: /staff/auth, upstream: legacy, auth: pub }
+  - { prefix: /venue/public, upstream: identity, auth: pub }
+  - { prefix: /staff/auth, upstream: identity, auth: pub }
 `;
 
 const table = parseRouteTable(YAML);
@@ -30,9 +30,11 @@ describe('parseRouteTable', () => {
     expect(() => parseRouteTable(YAML.replace('auth: pub }\n', 'auth: admin }\n'))).toThrow();
   });
 
-  it('reads the routes.yaml of bp-platform format used by the dev image', () => {
-    const own = parseRouteTable(readFileSync('routes.yaml', 'utf8'));
-    expect(own.routes.every((route) => route.upstream === 'legacy')).toBe(true);
+  it('sends no path of its own routes.yaml to the monolith, which is gone', () => {
+    const own = readFileSync('routes.yaml', 'utf8');
+    const { routes } = parseRouteTable(own);
+    expect(routes.length).toBeGreaterThan(0);
+    expect(own).not.toMatch(/legacy|monolith/);
   });
 });
 
@@ -45,10 +47,10 @@ describe('matchRoute', () => {
   });
 
   it('lets the longest prefix win', () => {
-    expect(matchRoute(table, '/api/v1/venue/public/info')?.upstream.url).toBe('http://legacy:3000');
+    expect(matchRoute(table, '/api/v1/venue/public/info')?.upstream.url).toBe('http://identity:3000');
   });
 
-  it('keeps /api/v1 for the legacy upstream', () => {
+  it('keeps /api/v1 for an upstream that serves it', () => {
     expect(matchRoute(table, '/api/v1/staff/auth/login')?.path).toBe('/api/v1/staff/auth/login');
   });
 
@@ -65,12 +67,12 @@ describe('applyOverrides', () => {
   it('moves one prefix to another upstream without touching the others', () => {
     const flipped = applyOverrides(table, '/staff/auth=venue');
     expect(matchRoute(flipped, '/api/v1/staff/auth/me')?.upstream.url).toBe('http://venue:3000');
-    expect(matchRoute(flipped, '/api/v1/venue/public')?.upstream.url).toBe('http://legacy:3000');
+    expect(matchRoute(flipped, '/api/v1/venue/public')?.upstream.url).toBe('http://identity:3000');
   });
 
   it('reads several entries and ignores spaces and empty parts', () => {
-    const flipped = applyOverrides(table, ' /venue = legacy , ,/staff/auth=venue');
-    expect(matchRoute(flipped, '/api/v1/venue/status')?.upstream.url).toBe('http://legacy:3000');
+    const flipped = applyOverrides(table, ' /venue = identity , ,/staff/auth=venue');
+    expect(matchRoute(flipped, '/api/v1/venue/status')?.upstream.url).toBe('http://identity:3000');
     expect(matchRoute(flipped, '/api/v1/staff/auth/me')?.upstream.url).toBe('http://venue:3000');
   });
 
